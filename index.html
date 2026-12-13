@@ -293,6 +293,8 @@ function parse(t){const original=String(t||'').trim();let s=original.replace(/\b
  s=s.replace(/\bhorario\s+(?=(?:las?\s+)?(?:\d{1,2}|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce)\b)/gi,'horario de ');
  s=s.replace(/\b(boda|cumpleaños)\s+(?!de\b|para\b)(?=[\p{L}]+\s+y\s+[\p{L}]+)/giu,'$1 de ');
  s=s.replace(/\bhecha\s+(?=(?:\d{1,2}|veinti\w+|treinta|dieci\w+)\s+de\s+(?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)\b)/gi,'fecha ');
+ // Normalize grammatical fillers without modifying the original transcript.
+ s=s.replace(/\bmontaje\s+(?:es\s+(?:el\s+)?|sera\s+(?:el\s+)?|será\s+(?:el\s+)?)/gi,'montaje ').replace(/\b(precio|presupuesto|importe|coste)\s+en\s+(?=\d|[a-záéíóúñ]+\s+euros?)/gi,'$1 de ');
  const out=parseBase(s),n=fold11(s);out.notes=original.slice(0,2000);
  if(out.name){out.name=out.name.replace(new RegExp('\\s+(?:\\d[\\d.,]*|(?:'+amountWordPattern11.replace(/\|y$/,'')+'))\\b.*$','i'),'').replace(/\s+(?:tipo(?: de evento)?|el|la|los|las|ya|eh|em)\s*$/i,'').trim();if(!out.name)delete out.name;}
  // Only accept an unambiguous price, never a partial suffix such as 692 from «tres.692».
@@ -319,16 +321,42 @@ function parse(t){const original=String(t||'').trim();let s=original.replace(/\b
  const correction=original.match(/(?:^|[.;,]\s*|\b)corrige (?:el |la )?(lugar|localidad|provincia|direcci[oó]n|montaje|cliente)\s*(?:a|por|:|es)\s+([^.;]+)$/i);
  if(correction){const k={lugar:'venue',localidad:'place',provincia:'province',direccion:'address',montaje:'setup',cliente:'name'}[fold11(correction[1])];if(k)out[k]=tidy15(correction[2]);}
  for(const k of ['place','province','address'])if(out[k]&&/^(?:no (?:lo |la )?se|no sabemos|sin confirmar|pendiente)\b/.test(fold11(out[k])))delete out[k];
+ if(out.setup)out.setup=cleanSetup16(out.setup);
+ normalizeLocation16(out);
  return out;}
+
+// A small offline directory; unknown locations are never guessed. No network/API fees.
+const towns16={'santander':['Santander','Cantabria'],'torrelavega':['Torrelavega','Cantabria'],'santa cruz de bezana':['Santa Cruz de Bezana','Cantabria'],'castro urdiales':['Castro Urdiales','Cantabria'],'laredo':['Laredo','Cantabria'],'santona':['Santoña','Cantabria'],'suances':['Suances','Cantabria'],'comillas':['Comillas','Cantabria'],'santillana del mar':['Santillana del Mar','Cantabria'],'reinosa':['Reinosa','Cantabria'],'saron':['Sarón','Cantabria'],'cubas':['Cubas','Cantabria'],'somo':['Somo','Cantabria'],'liencres':['Liencres','Cantabria'],'rionansa':['Rionansa','Cantabria'],'valladolid':['Valladolid','Valladolid'],'palencia':['Palencia','Palencia'],'burgos':['Burgos','Burgos'],'bilbao':['Bilbao','Bizkaia'],'gijon':['Gijón','Asturias'],'oviedo':['Oviedo','Asturias']};
+const builtin16={'hotel chiqui':{venue:'Hotel Chiqui',place:'Santander',province:'Cantabria',address:'Avenida Manuel García Lago, 9'}};
+function cleanSetup16(value){let v=String(value||'').trim().replace(/^(?:(?:el|es|ser[aá]|tipo|de)\s+)+/i,'').replace(/\s+(?:y|el|la|un|una)\s*$/i,'').trim();const key=fold11(v);const m={'basico':'Básico','esencial':'Esencial','essential':'Esencial','colmena':'Colmena','espejo':'Espejo','truss circular':'Truss Circular','circular':'Truss Circular','spider':'Spider','astronauta':'Astronauta','cabina pantalla led':'Cabina Pantalla LED','cabina con pantalla led':'Cabina Pantalla LED','pantalla led':'Cabina Pantalla LED'};return m[key]||v;}
+function normalizeLocation16(d){
+ let v=String(d.venue||'').trim();
+ if(v){
+  // Only strip a known town suffix from a recognised place name (not arbitrary words).
+  for(const [key,pair] of Object.entries(towns16).sort((a,b)=>b[0].length-a[0].length)){
+   const re=new RegExp('(?:,\\s*|\\s+(?:de|en)\\s+|\\s+)'+key.replace(/ /g,'\\s+')+'$','i');const m=fold11(v).match(re);
+   if(m&&m.index>0&&(!d.place||fold11(d.place)===key)){
+    const base=v.slice(0,m.index).trim();
+    // "Huerta de Cubas" is a venue's actual name; preserve such official names.
+    if(/^(?:huerta|finca|palacio|casona|casa|jardines|sal[oó]n)$/i.test(base))continue;
+    if(/^(?:hotel|restaurante|finca|palacio|centro|sal[oó]n|casona|pazo|parador|auditorio|club|discoteca|huerta)\s+\S/i.test(base)){
+     d.place=pair[0];if(!d.province)d.province=pair[1];d.venue=base;break;
+    }
+   }
+  }
+ }
+ const town=towns16[fold11(d.place).trim()];if(town){d.place=town[0];if(!d.province)d.province=town[1];}
+ return d;
+}
 
 let reviewed=false,voiceSave=false,warningApproved='',dateSuggested=false;let rec=null,wanted=false,recording=false,restartTimer=null,session=0,prefix='',draftMode=false,manualFields=new Set(),lastText='',startedAt=0,failures=0;
 const draftKey='ep-live-v4-draft';
 const venueKey='ep-live-venues-v1';let venues={};try{venues=JSON.parse(localStorage.getItem(venueKey)||'{}')||{}}catch(e){}const venueId=s=>String(s||'').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ');
-function knownPlace15(d){const v=venues[venueId(d.venue)];if(!v||!d.venue)return null;for(const k of ['place','province','address'])if(d[k]&&v[k]&&venueId(d[k])!==venueId(v[k]))return null;return v;}
-function fillKnown15(d){const v=knownPlace15(d);if(v)for(const k of ['place','province','address'])if(!d[k]&&v[k])d[k]=v[k];return v;}
+function knownPlace15(d){if(!d.venue)return null;const normalized=normalizeLocation16({...d});const ids=[venueId(d.venue),venueId(normalized.venue)];for(const v of [...ids.map(id=>venues[id]),...ids.map(id=>builtin16[id])]){if(!v)continue;let conflict=false;for(const k of ['place','province','address'])if(normalized[k]&&v[k]&&venueId(normalized[k])!==venueId(v[k]))conflict=true;if(!conflict)return v;}return null;}
+function fillKnown15(d){normalizeLocation16(d);const v=knownPlace15(d);if(v)for(const k of ['place','province','address'])if(!d[k]&&v[k])d[k]=v[k];return v;}
 function directions15(d){const q=[d.venue,d.address,d.place,d.province].filter(Boolean).join(', ');return q?'https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent(q):'';}
 function mapsUrl(d){const query=[d.venue,d.address,d.place,d.province].filter(Boolean).join(', ');return query?'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(query):'';}
-function updateMaps(d){for(const [id,href] of [['summaryMaps',mapsUrl(d)],['formMaps',mapsUrl(d)],['summaryDirections',directions15(d)],['formDirections',directions15(d)]]){const a=$(id);a.hidden=!href;if(href)a.href=href;else a.removeAttribute('href');}const known=knownPlace15(d);$('lf15LocationHint').textContent=!d.venue?'':known?'Lugar recordado · verifica dirección y localidad.':!d.address||!d.place?'Lugar nuevo: abre Maps para comprobar y completar la dirección.':'';}
+function updateMaps(d){for(const [id,href] of [['summaryMaps',mapsUrl(d)],['formMaps',mapsUrl(d)],['summaryDirections',directions15(d)],['formDirections',directions15(d)]]){const a=$(id);a.hidden=!href;if(href)a.href=href;else a.removeAttribute('href');}const known=knownPlace15(d);$('lf15LocationHint').textContent=!d.venue?'':known?'Lugar del directorio o memoria · verifica dirección y localidad.':!d.address||!d.place?'Lugar nuevo: abre Maps para comprobar y completar la dirección.':'';}
 function readForm(){return Object.fromEntries(new FormData(form));}
 function duration(a,b){if(!a||!b||a===b)return '';const mins=t=>{const [h,m]=t.split(':').map(Number);return h*60+m;};const v=(mins(b)-mins(a)+1440)%1440;return Math.floor(v/60)+' h'+(v%60?' '+v%60+' min':'');}
 function hours15(a,b){if(!/^\d{2}:\d{2}$/.test(a||'')||!/^\d{2}:\d{2}$/.test(b||'')||a===b)return null;const m=t=>+t.slice(0,2)*60 + +t.slice(3);return (m(b)-m(a)+1440)%1440;}
@@ -387,10 +415,10 @@ function answerValue(k,a){let v=a.trim().replace(/^[¿¡]+|[.!?]+$/g,'').trim(),
  if(k==='start'||k==='end'){let x=n.replace(/^(?:hora de (?:inicio|fin)|inicio|fin|a las|las|empieza a las|termina a las)\s+/,'').replace(/^(\d{1,2}|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce)\s+la\s+/,'$1 de la ');if(!/^(?:\d{1,2})(?::\d{2})?$/.test(x)&&!/\b(?:manana|tarde|noche|madrugada)\b/.test(x)){if(x==='medianoche')return '00:00';if(x==='mediodia')return '12:00';return '';}if(/^\d{1,2}(?::\d{2})?$/.test(x)){let [h,m='00']=x.split(':');if(+h>23||+m>59)return '';return h.padStart(2,'0')+':'+m;}return parse((k==='start'?'inicio ':'fin ')+x)[k]||'';}
  if(k==='type')return parse(v).type||[...form.elements.type.options].find(o=>fold11(o.value)===n)?.value||'';
  if(k==='name')return v.replace(/^(?:se llaman|los novios son|el cliente es|cliente)\s+/i,'').trim().slice(0,120);
- if(k==='setup')return parse('montaje '+v).setup||v.slice(0,80);
+ if(k==='setup')return cleanSetup16(parse('montaje '+v).setup||v.slice(0,80));
  return v.replace(new RegExp('^'+(k==='place'?'localidad|municipio':k==='province'?'provincia':'recinto|lugar')+'\\s+','i'),'').trim().slice(0,k==='province'?80:160);
 }
-function applyField12(k,v,skip=false){if(!guideOrder.includes(k))return;form.elements[k].value=v;if(!skip&&form.elements[k].value===''){$('guideFeedback').textContent='Ese dato no es válido. Compruébalo.';return;}manualFields.add(k);if(k==='date'){dateSuggested=false;$('dateHint').textContent='';}if(k==='price')guidePriceIssue=false;if(k==='venue'&&!skip)applyKnownForm15();syncHours15();guideLog.push(guideLabels[k],skip?'Pendiente':display12(k,form.elements[k].value));guideConfirmed.delete(k);guideSkip.delete(k);(skip?guideSkip:guideConfirmed).add(k);guideOverride='';$('guideCorrect').value='';keepDraft();check();updateSummary();guideNext();}
+function applyField12(k,v,skip=false){if(!guideOrder.includes(k))return;form.elements[k].value=v;if(!skip&&form.elements[k].value===''){$('guideFeedback').textContent='Ese dato no es válido. Compruébalo.';return;}manualFields.add(k);if(k==='date'){dateSuggested=false;$('dateHint').textContent='';}if(k==='price')guidePriceIssue=false;if(['venue','place'].includes(k)&&!skip)applyKnownForm15();syncHours15();guideLog.push(guideLabels[k],skip?'Pendiente':display12(k,form.elements[k].value));guideConfirmed.delete(k);guideSkip.delete(k);(skip?guideSkip:guideConfirmed).add(k);guideOverride='';$('guideCorrect').value='';keepDraft();check();updateSummary();guideNext();}
 $('guideApply').onclick=()=>{const a=$('guideAnswer').value,k=guideField,v=answerValue(k,a);if(v===''){$('guideFeedback').textContent='No he podido interpretar esa respuesta. Indica solo el dato solicitado o déjalo pendiente si es opcional.';return;}applyField12(k,v);};
 $('guideConfirm12').onclick=()=>{const k=guideField,v=readForm()[k];if(v!==''&&!(k==='date'&&dateSuggested)&&!(k==='price'&&guidePriceIssue))applyField12(k,v);};
 $('guideDictate12').onclick=()=>$('guideAnswer').focus();
@@ -401,9 +429,9 @@ $('acceptSummary').onclick=beginGuide;$('startGuided12').onclick=beginGuide;
 const oldReset11=$('resetVoice').onclick;$('resetVoice').onclick=()=>{const prior=session;oldReset11();if(session===prior)return;guideOn=false;guideOverride='';guideSkip.clear();guideConfirmed.clear();guideLog=[];$('guidePanel').hidden=true;};
 const oldSubmit11=form.onsubmit;form.onsubmit=e=>{if(draftMode){e.preventDefault();if(!reviewed){beginGuide();return;}const d=readForm();if(!d.name.trim()||!d.date||!form.reportValidity()){oldSubmit11(e);return;}if(dateSuggested){$('fillSummary').textContent='Confirma la fecha completa en el asistente antes de guardar.';beginGuide();guideOverride='date';guideNext();return;}if(guidePriceIssue&&!manualFields.has('price')){if(!confirm('El importe del dictado es ambiguo. ¿Guardar sin importe, como pendiente?'))return;form.elements.price.value='';}const message='Confirma los datos del evento:\n'+d.name+'\nFecha: '+d.date+'\nHorario: '+(d.start||'pendiente')+' – '+(d.end||'pendiente')+(d.start&&d.end&&d.end<d.start?' (+1 día)':'')+'\nLugar: '+(d.venue||'pendiente')+'\nDirección: '+([d.address,d.place,d.province].filter(Boolean).join(', ')||'pendiente')+'\nHoras de DJ: '+(showDj15(d)||'pendiente')+'\nImporte: '+(form.elements.price.value===''?'pendiente':eur(Number(form.elements.price.value)))+'\n\n¿Son correctos?';if(!confirm(message))return;}oldSubmit11(e);};
 
-function applyKnownForm15(){const d=readForm();const v=knownPlace15(d);if(v)for(const k of ['place','province','address'])if(!d[k]&&v[k]){form.elements[k].value=v[k];if(guideOn)guideConfirmed.add(k);}updateMaps(readForm());}
+function applyKnownForm15(){const before=readForm(),d={...before};fillKnown15(d);for(const k of ['venue','place','province','address'])if(d[k]&&d[k]!==before[k]&&(!before[k]||k==='venue')){form.elements[k].value=d[k];if(guideOn)guideConfirmed.add(k);}updateMaps(readForm());}
 $('lf15HoursToggle').onclick=()=>{const f=form.elements.djHoursMode;f.value=f.value==='manual'?'auto':'manual';if(draftMode){manualFields.add('djHoursMode');if(f.value==='manual')manualFields.add('djHours');else manualFields.delete('djHours');}syncHours15();updateSummary();keepDraft();if(f.value==='manual')form.elements.djHours.focus();};
-form.addEventListener('change',e=>{if(e.target.name==='venue'){applyKnownForm15();updateSummary();keepDraft();}});
+form.addEventListener('change',e=>{if(['venue','place'].includes(e.target.name)){applyKnownForm15();updateSummary();keepDraft();}});
 form.addEventListener('input',e=>{if(['start','end','djHours'].includes(e.target.name)){syncHours15();updateSummary();keepDraft();}});
 function renderEconomy15(){const select=$('lf15MoneyEvent'),prior=select.value;select.replaceChildren(new Option('Sin vincular',''));for(const e of sorted())select.add(new Option(e.name+' · '+e.date,e.id));if([...select.options].some(o=>o.value===prior))select.value=prior;const root=$('lf15EventMoney');root.replaceChildren();let total=0,pending=0;for(const e of sorted().filter(active)){if(e.price===''||e.price==null||!Number.isFinite(Number(e.price)))continue;const p=Number(e.price),paid=db.money.filter(m=>m.eventId===e.id&&m.kind==='in').reduce((a,m)=>a+Number(m.amount||0),0),cost=db.money.filter(m=>m.eventId===e.id&&m.kind==='out').reduce((a,m)=>a+Number(m.amount||0),0),left=Math.max(0,p-paid);total+=p;pending+=left;const row=el('div',null,'lf15-moneyitem');row.append(el('strong',e.name),el('small',fmt(e.date)+' · Previsto '+eur(p)),el('small','Cobrado '+eur(paid)+' · Pendiente '+eur(left)),el('small','Gastos vinculados '+eur(cost)));const b=el('button','Registrar cobro','secondary');b.onclick=()=>{const f=$('moneyForm');f.elements.eventId.value=e.id;f.elements.kind.value='in';f.elements.concept.value='Cobro · '+e.name;f.elements.amount.focus();f.scrollIntoView({block:'center',behavior:'smooth'});};row.append(b);root.append(row);}if(!root.children.length)root.append(el('p','Sin presupuestos previstos.','muted'));$('lf15Expected').textContent=eur(total);$('lf15Outstanding').textContent=eur(pending);}
 $('prev').onclick=()=>{month.setMonth(month.getMonth()-1);render()};$('next').onclick=()=>{month.setMonth(month.getMonth()+1);render()};$('newDay').onclick=()=>openForm({date:selected});$('taskForm').onsubmit=e=>{e.preventDefault();const t=e.target.elements.task.value.trim();if(t){db.tasks.push({text:t,done:false,id:uid()});e.target.reset();save()}};$('moneyForm').elements.date.value=today;$('moneyForm').onsubmit=e=>{e.preventDefault();const d=Object.fromEntries(new FormData(e.target)),amount=Number(d.amount);if(!Number.isFinite(amount)||amount<=0)return;db.money.push({...d,amount,id:uid()});e.target.reset();e.target.elements.date.value=today;save()};$('menu').onclick=()=>{const d=$('menuDialog');d.showModal()};$('todayLabel').textContent=new Date().toLocaleDateString('es-ES',{weekday:'long',day:'numeric',month:'long'});render();
