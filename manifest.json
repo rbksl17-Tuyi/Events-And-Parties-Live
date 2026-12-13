@@ -1,0 +1,26 @@
+{
+  "id": "./",
+  "name": "Events & Parties Live Future",
+  "short_name": "Live Future",
+  "description": "Asistente de eventos, agenda, economía y tareas.",
+  "lang": "es",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#061923",
+  "theme_color": "#07121d",
+  "icons": [
+    {
+      "src": "live-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "live-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
