@@ -1,7 +1,7 @@
 /* Live Future PWA: cache exclusivo de la interfaz. Nunca modifica localStorage. */
 'use strict';
 const PREFIX='ep-live-future-shell-';
-const CACHE=PREFIX+'v22-pwa-pagos-inteligentes-1';
+const CACHE=PREFIX+'v23-pwa-economia-ultracompacta-1';
 const ROOT=new URL(self.registration.scope);
 const HOME=new URL('index.html',ROOT).href;
 const ASSETS=['manifest.json','live-icon-192.png','live-icon-512.png','live-icon-192.png?v=2','live-icon-512.png?v=2'].map(x=>new URL(x,ROOT).href);
