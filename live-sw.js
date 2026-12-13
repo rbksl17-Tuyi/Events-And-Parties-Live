@@ -1,10 +1,10 @@
 /* Live Future PWA: cache exclusivo de la interfaz. Nunca modifica localStorage. */
 'use strict';
 const PREFIX='ep-live-future-shell-';
-const CACHE=PREFIX+'v14-pwa-1';
+const CACHE=PREFIX+'v14-pwa-icon-2';
 const ROOT=new URL(self.registration.scope);
 const HOME=new URL('index.html',ROOT).href;
-const ASSETS=['manifest.json','live-icon-192.png','live-icon-512.png'].map(x=>new URL(x,ROOT).href);
+const ASSETS=['manifest.json','live-icon-192.png','live-icon-512.png','live-icon-192.png?v=2','live-icon-512.png?v=2'].map(x=>new URL(x,ROOT).href);
 self.addEventListener('install',event=>{
  event.waitUntil((async()=>{const cache=await caches.open(CACHE);await cache.addAll([HOME,...ASSETS].map(url=>new Request(url,{cache:'reload'})));await self.skipWaiting();})());
 });
